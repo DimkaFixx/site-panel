@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+backend/.venv/
+backend/data/
+backend/**/__pycache__/
+backend/**/*.pyc
+backend/*.egg-info/
+backend/**/*.egg-info/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+data/
+deployments/
+.DS_Store

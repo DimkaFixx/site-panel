@@ -1,0 +1,141 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlparse
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlmodel import select
+from starlette.requests import Request
+
+from .config import settings
+from .db import async_session, init_db
+from .models import Deployment, Project, Setting, User, utcnow
+from .routers import auth, deployments, projects, settings as settings_router, users
+from .security import hash_password
+from .services.template import default_template
+
+
+async def _reset_stale_state() -> None:
+    """Mark deployments interrupted by a restart as failed."""
+    async with async_session() as session:
+        projects = await session.exec(
+            select(Project).where(Project.status == "deploying")
+        )
+        for project in projects.all():
+            project.status = "error"
+            project.updated_at = utcnow()
+            session.add(project)
+
+        deployments = await session.exec(
+            select(Deployment).where(Deployment.status == "running")
+        )
+        for deployment in deployments.all():
+            deployment.status = "failed"
+            deployment.finished_at = utcnow()
+            session.add(deployment)
+
+        await session.commit()
+
+
+async def _seed() -> None:
+    async with async_session() as session:
+        result = await session.exec(select(User))
+        if not result.first():
+            session.add(
+                User(
+                    username=settings.admin_username,
+                    password_hash=hash_password(settings.admin_password),
+                    role="admin",
+                )
+            )
+        template = await session.get(Setting, "agent_template")
+        if not template:
+            session.add(
+                Setting(key="agent_template", value=default_template())
+            )
+        await session.commit()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    settings.deploy_root_resolved.mkdir(parents=True, exist_ok=True)
+    await init_db()
+    await _seed()
+    await _reset_stale_state()
+    yield
+
+
+app = FastAPI(title="Site Admin", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def enforce_origin(request: Request, call_next):
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = request.headers.get("origin")
+        if origin:
+            host = request.headers.get("host", "")
+            parsed = urlparse(origin)
+            allowed = {
+                "localhost:5173",
+                "127.0.0.1:5173",
+            }
+            if parsed.netloc not in allowed and parsed.netloc != host:
+                return JSONResponse(
+                    status_code=403, content={"detail": "Bad origin"}
+                )
+    return await call_next(request)
+
+
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(projects.router)
+app.include_router(deployments.router)
+app.include_router(settings_router.router)
+
+
+@app.get("/api/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+def _find_frontend_dist() -> Path | None:
+    candidates: list[Path] = []
+    if settings.frontend_dist:
+        candidates.append(Path(settings.frontend_dist))
+    here = Path(__file__).resolve()
+    candidates.append(here.parent.parent / "frontend_dist")
+    candidates.append(here.parent.parent.parent / "frontend" / "dist")
+    for candidate in candidates:
+        if (candidate / "index.html").is_file():
+            return candidate
+    return None
+
+
+_dist = _find_frontend_dist()
+if _dist is not None:
+    if (_dist / "assets").is_dir():
+        app.mount(
+            "/assets", StaticFiles(directory=_dist / "assets"), name="assets"
+        )
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa(full_path: str):
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = _dist / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(_dist / "index.html")

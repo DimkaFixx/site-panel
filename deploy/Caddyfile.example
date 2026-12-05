@@ -1,0 +1,14 @@
+# Server-level Caddy (container on the shared proxy_net network).
+# It resolves containers by name thanks to Docker DNS.
+
+panel.example.com {
+    encode zstd gzip
+    reverse_proxy sites-admin-panel-1:80
+}
+
+# Example of a deployed project route. The panel generates this snippet
+# on the project page (copy/paste into the Caddyfile, then reload).
+# app.example.com {
+#     encode zstd gzip
+#     reverse_proxy my-project-app:3000
+# }

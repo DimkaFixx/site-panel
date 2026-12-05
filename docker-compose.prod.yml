@@ -1,0 +1,45 @@
+name: sites
+
+services:
+  admin-panel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: site-admin-panel:latest
+    container_name: sites-admin-panel-1
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PANEL_DB_PATH: /data/panel.db
+      DEPLOY_ROOT: ${DEPLOY_ROOT}
+      PROXY_NETWORK: ${PROXY_NETWORK:-proxy_net}
+      DATABASE_URL: ${DATABASE_URL:-}
+      SESSION_SECURE: ${SESSION_SECURE:-true}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${DEPLOY_ROOT}:${DEPLOY_ROOT}
+      - ${SSH_DIR:-/home/dimkafixx/.ssh}:/root/.ssh:ro
+      - panel-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/api/health')"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy_net}
+
+volumes:
+  panel-data:
