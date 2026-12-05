@@ -26,10 +26,7 @@ export function Layout() {
         </div>
         <nav className="flex-1 space-y-1">
           <NavLink to="/" end className={navLink}>
-            Проекты
-          </NavLink>
-          <NavLink to="/projects/new" className={navLink}>
-            Новый проект
+            Проект
           </NavLink>
           <NavLink to="/template" className={navLink}>
             Шаблон для агентов

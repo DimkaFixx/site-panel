@@ -32,11 +32,6 @@ class Project(SQLModel, table=True):
     slug: str = Field(index=True, unique=True)
     repo_url: str
     branch: str = Field(default="main")
-    target_dir: str
-    domain: str | None = Field(default=None)
-    upstream_port: int = Field(default=3000)
-    upstream_service: str | None = Field(default=None)
-    upstream_container: str | None = Field(default=None)
     db_url: str | None = Field(default=None)
     status: str = Field(default="idle")  # idle | deploying | active | error
     last_deploy_at: NaiveDatetime | None = Field(default=None)

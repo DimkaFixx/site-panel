@@ -14,6 +14,7 @@ services:
       PANEL_DB_PATH: /data/panel.db
       DEPLOY_ROOT: ${DEPLOY_ROOT}
       PROXY_NETWORK: ${PROXY_NETWORK:-proxy_net}
+      PROJECT_CONTAINER_NAME: ${PROJECT_CONTAINER_NAME:-app}
       DATABASE_URL: ${DATABASE_URL:-}
       SESSION_SECURE: ${SESSION_SECURE:-true}
     volumes:

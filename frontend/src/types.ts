@@ -14,16 +14,21 @@ export interface Project {
   slug: string;
   repo_url: string;
   branch: string;
-  target_dir: string;
-  domain: string | null;
-  upstream_port: number;
-  upstream_service: string | null;
-  upstream_container: string | null;
   db_url: string | null;
   status: "idle" | "deploying" | "active" | "error" | string;
   last_deploy_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface SettingsInfo {
+  deploy_root: string;
+  proxy_network: string;
+  panel_container_name: string;
+  panel_internal_port: number;
+  project_container_name: string;
+  project_upstream_port: number;
+  database_configured: boolean;
 }
 
 export interface Deployment {

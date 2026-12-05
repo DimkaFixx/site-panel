@@ -5,13 +5,14 @@
 ## Возможности
 
 - Вход по логину/паролю, несколько пользователей, роли `admin` / `member`.
-- Проекты: репозиторий, ветка, папка назначения, домен, внутренний порт.
+- Один проект: репозиторий и ветка (выбором из списка). Создать второй проект нельзя.
+- Репозиторий клонируется прямо в `DEPLOY_ROOT`; фиксированное имя контейнера задаётся в `.env`, приложение слушает порт `80`.
 - Умная синхронизация git: `clone` / `pull` (fetch + hard reset) / полная перезаливка при смене репозитория.
 - Деплой через `docker compose -p <slug> -f docker-compose.prod.yml up -d --build`.
 - Live-логи деплоя (SSE) и история.
 - Кнопка сброса БД PostgreSQL (удаляет все таблицы в `public`, саму БД не трогает).
 - Страница с шаблоном/инструкцией для AI-агентов.
-- Генерация сниппета для серверного Caddy.
+- Готовый `reverse_proxy`-upstream для серверного Caddy (домен настраивается заранее в Caddyfile).
 - Маршрутизация проектов через общую Docker-сеть `proxy_net` (Caddy ходит по имени контейнера).
 
 ## Архитектура
@@ -22,7 +23,7 @@
    ▼
 Caddy (контейнер, proxy_net)
    ├── panel.example.com  -> sites-admin-panel-1:80   (эта панель)
-   └── app.example.com    -> my-project-app:3000      (задеплоенный проект)
+   └── app.example.com    -> app:80                   (задеплоенный проект)
                                    ▲
                           общая сеть proxy_net
 ```
@@ -65,6 +66,27 @@ npm run dev
 
 Открой `http://localhost:5173`. Логин по умолчанию — из `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 
+## Локальный запуск через Docker Compose
+
+Поднимает backend с hot-reload, frontend (Vite) и локальный PostgreSQL для проверки сброса таблиц:
+
+```bash
+docker compose up --build
+```
+
+- UI: `http://localhost:5173`
+- API: `http://localhost:8000`
+- PostgreSQL: `localhost:5433` (`panel` / `panel`, база `app`)
+
+Логин берётся из `.env` (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) с дефолтом `admin` / `admin12345`. Админ создаётся при старте, если его ещё нет. Чтобы принудительно сменить пароль существующего админа из `.env`, поставь `ADMIN_PASSWORD_SYNC=true` и перезапусти backend.
+
+```bash
+docker compose down        # остановить
+docker compose down -v     # снести sqlite панели, локальную БД и node_modules
+```
+
+> Локальный compose не монтирует `/var/run/docker.sock`, поэтому кнопка деплоя не запускает реальные контейнеры. Это стенд для UI/API и проверки сброса БД. Боевой запуск — через `docker-compose.prod.yml`.
+
 ## Деплой панели на сервер
 
 1. Создай сеть (если ещё нет):
@@ -80,11 +102,17 @@ npm run dev
    ```bash
    docker compose -f docker-compose.prod.yml up -d --build
    ```
-4. Пропиши домен в Caddyfile серверного Caddy и перезагрузи его:
+4. Пропиши домены в Caddyfile серверного Caddy и перезагрузи его:
    ```caddyfile
    panel.example.com {
        encode zstd gzip
        reverse_proxy sites-admin-panel-1:80
+   }
+
+   # Домен проекта можно настроить заранее: имя контейнера фиксировано в .env.
+   app.example.com {
+       encode zstd gzip
+       reverse_proxy app:80
    }
    ```
 5. Открой `https://panel.example.com`.
@@ -95,12 +123,12 @@ npm run dev
 
 - только `docker-compose.prod.yml`;
 - сервисы с внешним трафиком подключены к `proxy_net`;
-- приложение слушает `0.0.0.0:<PORT>`, порт указывается в настройках проекта;
-- никаких `80/443` и своего TLS внутри проекта;
+- внешний сервис имеет `container_name: ${PROJECT_CONTAINER_NAME}` и слушает `0.0.0.0:80`;
+- никаких публикаций `80/443` на хосте и своего TLS внутри проекта;
 - секреты и `DATABASE_URL` — в `.env`;
 - `restart: unless-stopped`, желательно healthcheck.
 
-После деплоя панель определяет имя контейнера и показывает готовый сниппет Caddy для домена проекта.
+Панель передаёт `PROJECT_CONTAINER_NAME` в окружение `docker compose` и после запуска проверяет, что контейнер с этим именем работает. Если имя не совпало, деплой завершается ошибкой — иначе Caddy, настроенный заранее, не сможет достучаться до приложения.
 
 ## Git-синхронизация
 
@@ -135,10 +163,12 @@ DATABASE_URL=postgresql://user:password@host.docker.internal:5432/dbname
 
 | Переменная | Назначение |
 | --- | --- |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | первый админ (создаётся, если пользователей нет) |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | админ из `.env`: создаётся при старте, если такого пользователя нет |
+| `ADMIN_PASSWORD_SYNC` | `true` — перезаписывать пароль/роль/активность `ADMIN_USERNAME` при старте; по умолчанию `false` |
 | `SESSION_SECURE` | `true` для HTTPS (в проде) |
 | `PANEL_DB_PATH` | SQLite панели (в compose — `/data/panel.db`) |
-| `DEPLOY_ROOT` | абсолютный путь, куда клонируются репозитории |
+| `DEPLOY_ROOT` | абсолютный путь единственного проекта (репозиторий клонируется прямо в него) |
+| `PROJECT_CONTAINER_NAME` | фиксированное имя контейнера проекта для Caddy, по умолчанию `app` |
 | `PROXY_NETWORK` | внешняя сеть Caddy, по умолчанию `proxy_net` |
 | `PANEL_CONTAINER_NAME` | имя контейнера панели (`sites-admin-panel-1`) |
 | `SSH_DIR` | хостовый `~/.ssh`, монтируется в контейнер как `/root/.ssh` |

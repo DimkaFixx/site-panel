@@ -1,19 +1,61 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { Project } from "../types";
 
 export function ProjectNew() {
   const navigate = useNavigate();
+  const [checking, setChecking] = useState(true);
   const [name, setName] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
   const [branch, setBranch] = useState("main");
-  const [slug, setSlug] = useState("");
-  const [targetDir, setTargetDir] = useState("");
-  const [domain, setDomain] = useState("");
-  const [upstreamPort, setUpstreamPort] = useState(3000);
+  const [branches, setBranches] = useState<string[]>([]);
+  const [loadingBranches, setLoadingBranches] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<Project[]>("/api/projects")
+      .then((list) => {
+        if (!cancelled && list.length > 0) {
+          navigate(`/projects/${list[0].id}`, { replace: true });
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate]);
+
+  const loadBranches = async () => {
+    if (!repoUrl.trim()) {
+      setError("Укажи URL репозитория");
+      return;
+    }
+    setLoadingBranches(true);
+    setError(null);
+    try {
+      const data = await api.post<{ branches: string[] }>(
+        "/api/projects/branches",
+        { repo_url: repoUrl.trim() },
+      );
+      setBranches(data.branches);
+      if (data.branches.length > 0 && !data.branches.includes(branch)) {
+        setBranch(data.branches.includes("main") ? "main" : data.branches[0]);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Ошибка получения веток",
+      );
+    } finally {
+      setLoadingBranches(false);
+    }
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -24,10 +66,6 @@ export function ProjectNew() {
         name,
         repo_url: repoUrl,
         branch,
-        slug: slug || undefined,
-        target_dir: targetDir || undefined,
-        domain: domain || undefined,
-        upstream_port: upstreamPort,
       });
       navigate(`/projects/${project.id}`);
     } catch (err) {
@@ -37,12 +75,17 @@ export function ProjectNew() {
     }
   };
 
+  if (checking) {
+    return <div className="text-panel-400">Загрузка...</div>;
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Новый проект</h1>
         <p className="text-sm text-panel-400">
-          Укажи репозиторий — панель склонирует его в DEPLOY_ROOT
+          Репозиторий будет склонирован в DEPLOY_ROOT. Имя контейнера и порт
+          заданы в .env.
         </p>
       </div>
 
@@ -59,13 +102,32 @@ export function ProjectNew() {
             />
           </div>
           <div>
-            <label className="label">Slug (папка и имя compose-проекта)</label>
-            <input
-              className="input"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-              placeholder="hackathon-app"
-            />
+            <label className="label">Ветка</label>
+            <div className="flex gap-2">
+              <select
+                className="input font-mono"
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                required
+              >
+                {branches.length === 0 && (
+                  <option value={branch}>{branch}</option>
+                )}
+                {branches.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn-secondary whitespace-nowrap"
+                onClick={loadBranches}
+                disabled={loadingBranches || busy}
+              >
+                {loadingBranches ? "Загрузка..." : "Загрузить ветки"}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -75,48 +137,11 @@ export function ProjectNew() {
             className="input font-mono"
             value={repoUrl}
             onChange={(e) => setRepoUrl(e.target.value)}
+            onBlur={() => {
+              if (repoUrl.trim()) void loadBranches();
+            }}
             placeholder="git@github.com:org/repo.git"
             required
-          />
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          <div>
-            <label className="label">Ветка</label>
-            <input
-              className="input font-mono"
-              value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              required
-            />
-          </div>
-          <div>
-            <label className="label">Папка (относительно DEPLOY_ROOT)</label>
-            <input
-              className="input font-mono"
-              value={targetDir}
-              onChange={(e) => setTargetDir(e.target.value)}
-              placeholder="по умолчанию slug"
-            />
-          </div>
-          <div>
-            <label className="label">Порт приложения</label>
-            <input
-              type="number"
-              className="input"
-              value={upstreamPort}
-              onChange={(e) => setUpstreamPort(Number(e.target.value))}
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="label">Домен (для сниппета Caddy)</label>
-          <input
-            className="input font-mono"
-            value={domain}
-            onChange={(e) => setDomain(e.target.value)}
-            placeholder="app.example.com"
           />
         </div>
 

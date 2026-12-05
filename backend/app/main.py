@@ -13,7 +13,7 @@ from .config import settings
 from .db import async_session, init_db
 from .models import Deployment, Project, Setting, User, utcnow
 from .routers import auth, deployments, projects, settings as settings_router, users
-from .security import hash_password
+from .security import hash_password, verify_password
 from .services.template import default_template
 
 
@@ -39,17 +39,51 @@ async def _reset_stale_state() -> None:
         await session.commit()
 
 
+async def _ensure_env_admin(session) -> None:
+    """Ensure the admin account from .env exists.
+
+    Creates the user if it is missing. The password of an existing user is
+    only overwritten when ADMIN_PASSWORD_SYNC=true.
+    """
+    username = (settings.admin_username or "").strip()
+    password = settings.admin_password or ""
+    if not username or not password:
+        return
+
+    result = await session.exec(select(User).where(User.username == username))
+    user = result.first()
+
+    if user is None:
+        session.add(
+            User(
+                username=username,
+                password_hash=hash_password(password),
+                role="admin",
+                is_active=True,
+            )
+        )
+        return
+
+    if not settings.admin_password_sync:
+        return
+
+    changed = False
+    if not verify_password(user.password_hash, password):
+        user.password_hash = hash_password(password)
+        changed = True
+    if user.role != "admin":
+        user.role = "admin"
+        changed = True
+    if not user.is_active:
+        user.is_active = True
+        changed = True
+    if changed:
+        session.add(user)
+
+
 async def _seed() -> None:
     async with async_session() as session:
-        result = await session.exec(select(User))
-        if not result.first():
-            session.add(
-                User(
-                    username=settings.admin_username,
-                    password_hash=hash_password(settings.admin_password),
-                    role="admin",
-                )
-            )
+        await _ensure_env_admin(session)
         template = await session.get(Setting, "agent_template")
         if not template:
             session.add(

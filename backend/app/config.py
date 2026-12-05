@@ -11,11 +11,18 @@ class Settings(BaseSettings):
 
     admin_username: str = "admin"
     admin_password: str = "admin12345"
+    admin_password_sync: bool = False
 
     deploy_root: Path = Path("./deployments")
     proxy_network: str = "proxy_net"
     panel_container_name: str = "sites-admin-panel-1"
     panel_internal_port: int = 80
+
+    # Fixed name of the deployed project's container. The project compose file
+    # must use `container_name: ${PROJECT_CONTAINER_NAME}` so Caddy can be
+    # configured in advance.
+    project_container_name: str = "app"
+    project_upstream_port: int = 80
 
     # Target application database (Postgres) used by the "drop tables" button.
     database_url: str = ""

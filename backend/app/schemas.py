@@ -34,11 +34,6 @@ class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     repo_url: str
     branch: str = "main"
-    slug: str | None = None
-    target_dir: str | None = None
-    domain: str | None = None
-    upstream_port: int = 3000
-    upstream_service: str | None = None
     db_url: str | None = None
 
 
@@ -46,10 +41,6 @@ class ProjectUpdate(BaseModel):
     name: str | None = None
     repo_url: str | None = None
     branch: str | None = None
-    target_dir: str | None = None
-    domain: str | None = None
-    upstream_port: int | None = None
-    upstream_service: str | None = None
     db_url: str | None = None
 
 
@@ -61,16 +52,15 @@ class ProjectOut(BaseModel):
     slug: str
     repo_url: str
     branch: str
-    target_dir: str
-    domain: str | None
-    upstream_port: int
-    upstream_service: str | None
-    upstream_container: str | None
     db_url: str | None
     status: str
     last_deploy_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+class BranchListIn(BaseModel):
+    repo_url: str
 
 
 class DeployIn(BaseModel):

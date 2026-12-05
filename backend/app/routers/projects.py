@@ -1,18 +1,23 @@
+import asyncio
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from ..config import settings
 from ..db import get_session
 from ..deps import get_current_user
 from ..models import Deployment, Project, User, utcnow
-from ..schemas import ProjectCreate, ProjectOut, ProjectUpdate
+from ..schemas import BranchListIn, ProjectCreate, ProjectOut, ProjectUpdate
 from ..security import is_valid_branch, is_valid_repo_url, is_valid_slug, slugify
 from ..services import docker, git
-from ..services.paths import resolve_target
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
+
+# This panel is single-project: serialize creation to avoid a race where two
+# concurrent requests both pass the "no project yet" check.
+_create_lock = asyncio.Lock()
 
 
 async def _unique_slug(session: AsyncSession, base: str) -> str:
@@ -52,7 +57,7 @@ async def create_project(
     if not is_valid_branch(payload.branch):
         raise HTTPException(status_code=400, detail="Invalid branch name")
 
-    base_slug = payload.slug or slugify(payload.name) or f"project-{secrets.token_hex(3)}"
+    base_slug = slugify(payload.name) or f"project-{secrets.token_hex(3)}"
     if not is_valid_slug(base_slug):
         raise HTTPException(
             status_code=400,
@@ -60,27 +65,25 @@ async def create_project(
         )
     slug = await _unique_slug(session, base_slug)
 
-    target_dir = payload.target_dir or slug
-    try:
-        resolve_target(target_dir)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    async with _create_lock:
+        existing = await session.exec(select(Project))
+        if existing.first():
+            raise HTTPException(
+                status_code=409,
+                detail="Панель рассчитана на один проект",
+            )
 
-    project = Project(
-        name=payload.name,
-        slug=slug,
-        repo_url=payload.repo_url.strip(),
-        branch=payload.branch,
-        target_dir=target_dir,
-        domain=payload.domain,
-        upstream_port=payload.upstream_port,
-        upstream_service=payload.upstream_service,
-        db_url=payload.db_url,
-    )
-    session.add(project)
-    await session.commit()
-    await session.refresh(project)
-    return project
+        project = Project(
+            name=payload.name,
+            slug=slug,
+            repo_url=payload.repo_url.strip(),
+            branch=payload.branch,
+            db_url=payload.db_url,
+        )
+        session.add(project)
+        await session.commit()
+        await session.refresh(project)
+        return project
 
 
 @router.get("/{project_id}", response_model=ProjectOut)
@@ -111,18 +114,6 @@ async def update_project(
         project.branch = payload.branch
     if payload.name is not None:
         project.name = payload.name
-    if payload.target_dir is not None:
-        try:
-            resolve_target(payload.target_dir)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        project.target_dir = payload.target_dir
-    if payload.domain is not None:
-        project.domain = payload.domain or None
-    if payload.upstream_port is not None:
-        project.upstream_port = payload.upstream_port
-    if payload.upstream_service is not None:
-        project.upstream_service = payload.upstream_service or None
     if payload.db_url is not None:
         project.db_url = payload.db_url or None
 
@@ -156,6 +147,20 @@ async def delete_project(
     return {"ok": True}
 
 
+@router.post("/branches")
+async def preview_branches(
+    payload: BranchListIn,
+    _: User = Depends(get_current_user),
+) -> dict[str, list[str]]:
+    if not is_valid_repo_url(payload.repo_url):
+        raise HTTPException(status_code=400, detail="Invalid repository URL")
+    try:
+        branches = await git.list_remote_branches(payload.repo_url.strip())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"branches": branches}
+
+
 @router.post("/{project_id}/branches")
 async def list_branches(
     project_id: int,
@@ -171,18 +176,16 @@ async def list_branches(
 
 
 @router.get("/{project_id}/caddy")
-async def caddy_snippet(
+async def caddy_upstream(
     project_id: int,
     _: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, str]:
-    project = await _get_project(session, project_id)
-    upstream = project.upstream_container or f"{project.slug}-app-1"
-    domain = project.domain or "example.com"
-    snippet = (
-        f"{domain} {{\n"
-        f"    encode zstd gzip\n"
-        f"    reverse_proxy {upstream}:{project.upstream_port}\n"
-        f"}}\n"
+    await _get_project(session, project_id)
+    upstream = (
+        f"{settings.project_container_name}:{settings.project_upstream_port}"
     )
-    return {"snippet": snippet, "upstream": f"{upstream}:{project.upstream_port}"}
+    return {
+        "upstream": upstream,
+        "reverse_proxy": f"reverse_proxy {upstream}",
+    }

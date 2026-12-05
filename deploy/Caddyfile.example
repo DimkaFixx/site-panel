@@ -6,9 +6,10 @@ panel.example.com {
     reverse_proxy sites-admin-panel-1:80
 }
 
-# Example of a deployed project route. The panel generates this snippet
-# on the project page (copy/paste into the Caddyfile, then reload).
-# app.example.com {
-#     encode zstd gzip
-#     reverse_proxy my-project-app:3000
-# }
+# Route for the deployed project. The container name is fixed in the panel's
+# .env (PROJECT_CONTAINER_NAME) and the app always listens on port 80, so this
+# can be configured in advance, before the first deployment.
+app.example.com {
+    encode zstd gzip
+    reverse_proxy app:80
+}

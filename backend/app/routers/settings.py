@@ -46,5 +46,7 @@ async def get_info(_: User = Depends(get_current_user)) -> dict[str, object]:
         "proxy_network": settings.proxy_network,
         "panel_container_name": settings.panel_container_name,
         "panel_internal_port": settings.panel_internal_port,
+        "project_container_name": settings.project_container_name,
+        "project_upstream_port": settings.project_upstream_port,
         "database_configured": bool(settings.database_url),
     }

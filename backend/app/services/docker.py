@@ -1,15 +1,19 @@
-import json
 from pathlib import Path
 
+from ..config import settings
 from ..models import Project
 from .commands import CommandError, Emit, run_capture, run_stream
-from .paths import resolve_target
+from .paths import project_root
 
 COMPOSE_FILE = "docker-compose.prod.yml"
 
 
 def target_of(project: Project) -> Path:
-    return resolve_target(project.target_dir)
+    return project_root()
+
+
+def compose_env() -> dict[str, str]:
+    return {"PROJECT_CONTAINER_NAME": settings.project_container_name}
 
 
 def compose_cmd(project: Project, *args: str) -> list[str]:
@@ -39,7 +43,10 @@ async def down(
         args.append("-v")
     try:
         await run_stream(
-            compose_cmd(project, *args), cwd=str(target_of(project)), emit=emit
+            compose_cmd(project, *args),
+            cwd=str(target_of(project)),
+            emit=emit,
+            env_extra=compose_env(),
         )
     except CommandError as exc:
         await emit(f"warning: compose down failed (ignored): {exc}")
@@ -51,6 +58,7 @@ async def pull(project: Project, emit: Emit) -> None:
             compose_cmd(project, "pull", "--ignore-buildable"),
             cwd=str(target_of(project)),
             emit=emit,
+            env_extra=compose_env(),
         )
     except CommandError as exc:
         await emit(f"warning: compose pull failed (continuing): {exc}")
@@ -61,86 +69,22 @@ async def up(project: Project, emit: Emit) -> None:
         compose_cmd(project, "up", "-d", "--build", "--remove-orphans"),
         cwd=str(target_of(project)),
         emit=emit,
+        env_extra=compose_env(),
     )
 
 
-def _parse_ps(out: str) -> list[dict]:
-    out = out.strip()
-    if not out:
-        return []
-    try:
-        parsed = json.loads(out)
-        if isinstance(parsed, dict):
-            return [parsed]
-        if isinstance(parsed, list):
-            return [e for e in parsed if isinstance(e, dict)]
-    except json.JSONDecodeError:
-        entries = []
-        for line in out.splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                entries.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
-        return entries
-    return []
-
-
-async def detect_upstream(
-    project: Project, emit: Emit
-) -> tuple[str | None, int | None]:
+async def verify_container(project: Project, emit: Emit) -> None:
+    name = settings.project_container_name
     code, out = await run_capture(
-        compose_cmd(project, "ps", "--format", "json"),
+        ["docker", "inspect", "-f", "{{.State.Running}}", name],
         cwd=str(target_of(project)),
         check=False,
     )
-    if code != 0:
-        await emit(f"warning: could not inspect containers: {out}")
-        return None, None
-
-    entries = _parse_ps(out)
-    if not entries:
-        return None, None
-
-    running = [
-        e
-        for e in entries
-        if str(e.get("State", "")).lower() == "running"
-        or str(e.get("Status", "")).lower().startswith("up")
-    ]
-    pool = running or entries
-
-    chosen = None
-    if project.upstream_service:
-        for entry in pool:
-            if entry.get("Service") == project.upstream_service:
-                chosen = entry
-                break
-
-    if chosen is None:
-        preferred = {"app", "web", "frontend", "api", "backend", "server"}
-
-        def score(entry: dict) -> int:
-            value = 0
-            if entry.get("Publishers"):
-                value += 2
-            if str(entry.get("Service", "")).lower() in preferred:
-                value += 3
-            return value
-
-        chosen = max(pool, key=score)
-
-    name = chosen.get("Name") or chosen.get("Names")
-    if isinstance(name, list):
-        name = name[0] if name else None
-
-    port = None
-    for publisher in chosen.get("Publishers") or []:
-        target_port = publisher.get("TargetPort")
-        if target_port:
-            port = int(target_port)
-            break
-
-    return name, port
+    if code != 0 or out.strip().lower() != "true":
+        raise RuntimeError(
+            f"Container '{name}' is not running. The project's "
+            "docker-compose.prod.yml must set "
+            "container_name: ${PROJECT_CONTAINER_NAME} and the application "
+            f"must listen on 0.0.0.0:{settings.project_upstream_port}."
+        )
+    await emit(f"Verified container '{name}' is running")

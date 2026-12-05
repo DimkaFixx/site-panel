@@ -5,16 +5,12 @@ import { CopyButton } from "../components/CopyButton";
 import { DeployLog } from "../components/DeployLog";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatDate } from "../lib";
-import type { Deployment, Project } from "../types";
+import type { Deployment, Project, SettingsInfo } from "../types";
 
 interface FormState {
   name: string;
   repo_url: string;
   branch: string;
-  target_dir: string;
-  domain: string;
-  upstream_port: number;
-  upstream_service: string;
   db_url: string;
 }
 
@@ -23,10 +19,6 @@ function toForm(project: Project): FormState {
     name: project.name,
     repo_url: project.repo_url,
     branch: project.branch,
-    target_dir: project.target_dir,
-    domain: project.domain ?? "",
-    upstream_port: project.upstream_port,
-    upstream_service: project.upstream_service ?? "",
     db_url: project.db_url ?? "",
   };
 }
@@ -40,7 +32,7 @@ export function ProjectDetail() {
   const [form, setForm] = useState<FormState | null>(null);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
-  const [snippet, setSnippet] = useState("");
+  const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [deployBranch, setDeployBranch] = useState("");
   const [resetDb, setResetDb] = useState(false);
   const [wipeVolumes, setWipeVolumes] = useState(false);
@@ -57,12 +49,10 @@ export function ProjectDetail() {
     return list;
   }, [projectId]);
 
-  const loadSnippet = useCallback(async () => {
-    const data = await api.get<{ snippet: string }>(
-      `/api/projects/${projectId}/caddy`,
-    );
-    setSnippet(data.snippet);
-  }, [projectId]);
+  const loadInfo = useCallback(async () => {
+    const data = await api.get<SettingsInfo>("/api/settings/info");
+    setInfo(data);
+  }, []);
 
   const refreshProject = useCallback(async () => {
     const data = await api.get<Project>(`/api/projects/${projectId}`);
@@ -91,17 +81,16 @@ export function ProjectDetail() {
         }
       })
       .catch(() => undefined);
-    loadSnippet().catch(() => undefined);
+    loadInfo().catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [projectId, loadDeployments, loadSnippet]);
+  }, [projectId, loadDeployments, loadInfo]);
 
   const handleLogEnd = useCallback(() => {
     refreshProject().catch(() => undefined);
     loadDeployments().catch(() => undefined);
-    loadSnippet().catch(() => undefined);
-  }, [refreshProject, loadDeployments, loadSnippet]);
+  }, [refreshProject, loadDeployments]);
 
   const save = async () => {
     if (!form) return;
@@ -113,16 +102,11 @@ export function ProjectDetail() {
         name: form.name,
         repo_url: form.repo_url,
         branch: form.branch,
-        target_dir: form.target_dir,
-        domain: form.domain,
-        upstream_port: form.upstream_port,
-        upstream_service: form.upstream_service,
         db_url: form.db_url,
       });
       setProject(data);
       setForm(toForm(data));
       setNotice("Сохранено");
-      await loadSnippet();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка сохранения");
     } finally {
@@ -187,6 +171,12 @@ export function ProjectDetail() {
   const branchOptions = Array.from(
     new Set([project.branch, deployBranch, ...branches].filter(Boolean)),
   );
+  const formBranchOptions = Array.from(
+    new Set([form.branch, ...branches].filter(Boolean)),
+  );
+  const upstream = info
+    ? `${info.project_container_name}:${info.project_upstream_port}`
+    : "";
 
   return (
     <div className="space-y-6">
@@ -197,7 +187,7 @@ export function ProjectDetail() {
             <StatusBadge status={project.status} />
           </div>
           <div className="mt-1 font-mono text-xs text-panel-400">
-            {project.repo_url} @ {project.branch} · slug: {project.slug}
+            {project.repo_url} @ {project.branch}
           </div>
         </div>
         <button className="btn-danger" onClick={remove} disabled={busy}>
@@ -317,50 +307,27 @@ export function ProjectDetail() {
           </div>
           <div>
             <label className="label">Ветка по умолчанию</label>
-            <input
-              className="input font-mono"
-              value={form.branch}
-              onChange={(e) => setForm({ ...form, branch: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="label">Папка (относительно DEPLOY_ROOT)</label>
-            <input
-              className="input font-mono"
-              value={form.target_dir}
-              onChange={(e) => setForm({ ...form, target_dir: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="label">Домен</label>
-            <input
-              className="input font-mono"
-              value={form.domain}
-              onChange={(e) => setForm({ ...form, domain: e.target.value })}
-              placeholder="app.example.com"
-            />
-          </div>
-          <div>
-            <label className="label">Порт приложения (внутри)</label>
-            <input
-              type="number"
-              className="input"
-              value={form.upstream_port}
-              onChange={(e) =>
-                setForm({ ...form, upstream_port: Number(e.target.value) })
-              }
-            />
-          </div>
-          <div>
-            <label className="label">Сервис для Caddy (опционально)</label>
-            <input
-              className="input font-mono"
-              value={form.upstream_service}
-              onChange={(e) =>
-                setForm({ ...form, upstream_service: e.target.value })
-              }
-              placeholder="app"
-            />
+            <div className="flex gap-2">
+              <select
+                className="input font-mono"
+                value={form.branch}
+                onChange={(e) => setForm({ ...form, branch: e.target.value })}
+              >
+                {formBranchOptions.map((branch) => (
+                  <option key={branch} value={branch}>
+                    {branch}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn-secondary whitespace-nowrap"
+                onClick={fetchBranches}
+                disabled={busy}
+              >
+                Обновить ветки
+              </button>
+            </div>
           </div>
           <div>
             <label className="label">DATABASE_URL проекта (опционально)</label>
@@ -379,14 +346,15 @@ export function ProjectDetail() {
 
       <div className="card space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-medium">Сниппет для серверного Caddy</h2>
-          <CopyButton text={snippet} />
+          <h2 className="font-medium">Upstream для серверного Caddy</h2>
+          <CopyButton text={upstream ? `reverse_proxy ${upstream}` : ""} />
         </div>
         <pre className="overflow-auto rounded-lg border border-panel-700 bg-panel-950 p-4 font-mono text-xs text-panel-300">
-          {snippet}
+          {upstream ? `reverse_proxy ${upstream}` : "Загрузка..."}
         </pre>
         <p className="text-xs text-panel-400">
-          Upstream: {project.upstream_container ?? "—"}:{project.upstream_port}
+          Имя контейнера и порт заданы в .env панели. Домен настраивается в
+          Caddyfile заранее.
         </p>
       </div>
 

@@ -5,7 +5,7 @@ from ..db import async_session
 from ..models import Deployment, Project, utcnow
 from . import docker, git
 from .db_reset import reset_postgres
-from .paths import resolve_target
+from .paths import project_root
 
 
 class LogBroker:
@@ -110,7 +110,7 @@ async def run_deploy(deployment_id: int) -> None:
             )
 
             try:
-                target = resolve_target(project.target_dir)
+                target = project_root()
 
                 action = await git.classify(target, deployment.repo_url)
                 deployment.action = action
@@ -162,16 +162,11 @@ async def run_deploy(deployment_id: int) -> None:
 
                 await docker.pull(project, broker.emit)
                 await docker.up(project, broker.emit)
+                await docker.verify_container(project, broker.emit)
 
-                container, port = await docker.detect_upstream(project, broker.emit)
-                if container:
-                    project.upstream_container = container
-                    await broker.emit(f"Upstream container: {container}")
-                if port:
-                    project.upstream_port = port
                 await broker.emit(
-                    f"Caddy upstream: {project.upstream_container or '<container>'}:"
-                    f"{project.upstream_port}"
+                    f"Caddy upstream: {settings.project_container_name}:"
+                    f"{settings.project_upstream_port}"
                 )
 
                 deployment.status = "success"
