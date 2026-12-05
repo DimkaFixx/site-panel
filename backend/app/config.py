@@ -29,7 +29,6 @@ class Settings(BaseSettings):
     # Panel's own metadata database (SQLite).
     panel_db_path: str = "./data/panel.db"
 
-    git_ssh_command: str = ""
     session_secure: bool = False
     session_ttl_days: int = 7
     deploy_timeout: int = 1800

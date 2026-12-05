@@ -96,7 +96,7 @@ docker compose down -v     # снести sqlite панели, локальну�
 2. Подготовь `.env` (рядом с `docker-compose.prod.yml`):
    ```bash
    cp .env.example .env
-   # обязательно поменяй ADMIN_PASSWORD и укажи DEPLOY_ROOT / SSH_DIR
+   # обязательно поменяй ADMIN_PASSWORD и укажи DEPLOY_ROOT
    ```
 3. Собери и запусти:
    ```bash
@@ -171,8 +171,6 @@ DATABASE_URL=postgresql://user:password@host.docker.internal:5432/dbname
 | `PROJECT_CONTAINER_NAME` | фиксированное имя контейнера проекта для Caddy, по умолчанию `app` |
 | `PROXY_NETWORK` | внешняя сеть Caddy, по умолчанию `proxy_net` |
 | `PANEL_CONTAINER_NAME` | имя контейнера панели (`sites-admin-panel-1`) |
-| `SSH_DIR` | хостовый `~/.ssh`, монтируется в контейнер как `/root/.ssh` |
-| `GIT_SSH_COMMAND` | команда SSH для git (ключ внутри контейнера) |
 | `DATABASE_URL` | целевая PostgreSQL для сброса таблиц |
 | `PUBLIC_BASE_URL` | публичный адрес панели (справочно) |
 
@@ -198,4 +196,4 @@ docker-compose.prod.yml
 - **Compose не находит проект**: убедись, что `DEPLOY_ROOT` смонтирован в контейнер по тому же пути, что и на хосте.
 - **Caddy не видит контейнер**: проект и панель должны быть в одной external-сети `proxy_net`.
 - **Ошибка `permission denied` на docker.sock**: контейнер запускается от root, сокет должен быть доступен.
-- **Приватные репозитории**: проверь `SSH_DIR` и `GIT_SSH_COMMAND`; ключ должен быть добавлен в репозиторий.
+- **Репозиторий не клонируется**: панель не использует SSH-ключи. Репозиторий должен клонироваться без интерактивного ввода — публичный HTTPS, либо HTTPS-URL с токеном/credential helper.

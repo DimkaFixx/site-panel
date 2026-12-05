@@ -20,7 +20,6 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${DEPLOY_ROOT}:${DEPLOY_ROOT}
-      - ${SSH_DIR:-/home/dimkafixx/.ssh}:/root/.ssh:ro
       - panel-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"

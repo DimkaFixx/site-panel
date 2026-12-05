@@ -15,8 +15,9 @@ class CommandError(Exception):
 def build_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = os.environ.copy()
     env.setdefault("GIT_TERMINAL_PROMPT", "0")
-    if settings.git_ssh_command:
-        env["GIT_SSH_COMMAND"] = settings.git_ssh_command
+    # SSH is not part of the deployment contract. Ignore any ambient value so
+    # a leftover GIT_SSH_COMMAND line in .env has no effect on git commands.
+    env.pop("GIT_SSH_COMMAND", None)
     if extra:
         env.update({k: str(v) for k, v in extra.items()})
     return env
