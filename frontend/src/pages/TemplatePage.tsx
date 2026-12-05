@@ -40,6 +40,24 @@ export function TemplatePage() {
     }
   };
 
+  const reset = async () => {
+    if (!window.confirm("Сбросить шаблон к стандартному?")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await api.post<{ content: string }>(
+        "/api/settings/template/reset",
+      );
+      setContent(data.content);
+      setDraft(data.content);
+      setEditing(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ошибка сброса");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -52,12 +70,21 @@ export function TemplatePage() {
         <div className="flex gap-2">
           <CopyButton text={editing ? draft : content} />
           {user?.role === "admin" && (
-            <button
-              className="btn-secondary"
-              onClick={() => setEditing((value) => !value)}
-            >
-              {editing ? "Отменить" : "Редактировать"}
-            </button>
+            <>
+              <button
+                className="btn-secondary"
+                onClick={reset}
+                disabled={busy}
+              >
+                Сбросить к стандартному
+              </button>
+              <button
+                className="btn-secondary"
+                onClick={() => setEditing((value) => !value)}
+              >
+                {editing ? "Отменить" : "Редактировать"}
+              </button>
+            </>
           )}
         </div>
       </div>

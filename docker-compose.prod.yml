@@ -14,7 +14,8 @@ services:
       PANEL_DB_PATH: /data/panel.db
       DEPLOY_ROOT: ${DEPLOY_ROOT}
       PROXY_NETWORK: ${PROXY_NETWORK:-proxy_net}
-      PROJECT_CONTAINER_NAME: ${PROJECT_CONTAINER_NAME:-app}
+      PANEL_CADDY_CONTAINER_NAME: ${PANEL_CADDY_CONTAINER_NAME:-sites-admin-panel-caddy}
+      PROJECT_CADDY_CONTAINER_NAME: ${PROJECT_CADDY_CONTAINER_NAME:-project-caddy}
       DATABASE_URL: ${DATABASE_URL:-}
       SESSION_SECURE: ${SESSION_SECURE:-true}
     volumes:
@@ -34,12 +35,29 @@ services:
       retries: 3
       start_period: 10s
     networks:
+      - panel-net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: ${PANEL_CADDY_CONTAINER_NAME:-sites-admin-panel-caddy}
+    restart: unless-stopped
+    depends_on:
+      - admin-panel
+    volumes:
+      - ./deploy/panel.Caddyfile:/etc/caddy/Caddyfile:ro
+      - panel-caddy-data:/data
+      - panel-caddy-config:/config
+    networks:
+      - panel-net
       - proxy
 
 networks:
+  panel-net:
   proxy:
     external: true
     name: ${PROXY_NETWORK:-proxy_net}
 
 volumes:
   panel-data:
+  panel-caddy-data:
+  panel-caddy-config:

@@ -175,7 +175,7 @@ export function ProjectDetail() {
     new Set([form.branch, ...branches].filter(Boolean)),
   );
   const upstream = info
-    ? `${info.project_container_name}:${info.project_upstream_port}`
+    ? `${info.project_caddy_container_name}:${info.project_upstream_port}`
     : "";
 
   return (
@@ -346,15 +346,15 @@ export function ProjectDetail() {
 
       <div className="card space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-medium">Upstream для серверного Caddy</h2>
+          <h2 className="font-medium">Upstream для серверного шлюза</h2>
           <CopyButton text={upstream ? `reverse_proxy ${upstream}` : ""} />
         </div>
         <pre className="overflow-auto rounded-lg border border-panel-700 bg-panel-950 p-4 font-mono text-xs text-panel-300">
           {upstream ? `reverse_proxy ${upstream}` : "Загрузка..."}
         </pre>
         <p className="text-xs text-panel-400">
-          Имя контейнера и порт заданы в .env панели. Домен настраивается в
-          Caddyfile заранее.
+          Это внутренний Caddy проекта. Его имя и порт 80 заданы в .env панели,
+          домен настраивается в Caddyfile серверного шлюза заранее.
         </p>
       </div>
 

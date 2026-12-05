@@ -165,7 +165,7 @@ async def run_deploy(deployment_id: int) -> None:
                 await docker.verify_container(project, broker.emit)
 
                 await broker.emit(
-                    f"Caddy upstream: {settings.project_container_name}:"
+                    f"Caddy upstream: {settings.project_caddy_name}:"
                     f"{settings.project_upstream_port}"
                 )
 

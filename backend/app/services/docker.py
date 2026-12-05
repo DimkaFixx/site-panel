@@ -13,7 +13,12 @@ def target_of(project: Project) -> Path:
 
 
 def compose_env() -> dict[str, str]:
-    return {"PROJECT_CONTAINER_NAME": settings.project_container_name}
+    name = settings.project_caddy_name
+    return {
+        "PROJECT_CADDY_CONTAINER_NAME": name,
+        # Legacy alias for compose files written against the old contract.
+        "PROJECT_CONTAINER_NAME": name,
+    }
 
 
 def compose_cmd(project: Project, *args: str) -> list[str]:
@@ -74,17 +79,37 @@ async def up(project: Project, emit: Emit) -> None:
 
 
 async def verify_container(project: Project, emit: Emit) -> None:
-    name = settings.project_container_name
+    name = settings.project_caddy_name
     code, out = await run_capture(
-        ["docker", "inspect", "-f", "{{.State.Running}}", name],
+        [
+            "docker",
+            "inspect",
+            "-f",
+            "{{.State.Running}}|{{range $k,$v := .NetworkSettings.Networks}}"
+            "{{$k}} {{end}}",
+            name,
+        ],
         cwd=str(target_of(project)),
         check=False,
     )
-    if code != 0 or out.strip().lower() != "true":
+    if code != 0:
         raise RuntimeError(
-            f"Container '{name}' is not running. The project's "
-            "docker-compose.prod.yml must set "
-            "container_name: ${PROJECT_CONTAINER_NAME} and the application "
-            f"must listen on 0.0.0.0:{settings.project_upstream_port}."
+            f"Container '{name}' does not exist. The project's "
+            "docker-compose.prod.yml must define a caddy service with "
+            "container_name: ${PROJECT_CADDY_CONTAINER_NAME}, listening on "
+            f"port {settings.project_upstream_port}."
         )
-    await emit(f"Verified container '{name}' is running")
+
+    running, _, networks = out.strip().partition("|")
+    if running.lower() != "true":
+        raise RuntimeError(f"Container '{name}' is not running.")
+    if settings.proxy_network not in networks.split():
+        raise RuntimeError(
+            f"Container '{name}' is not connected to "
+            f"'{settings.proxy_network}'. Add the external network to the "
+            "project's caddy service."
+        )
+    await emit(
+        f"Verified container '{name}' is running on "
+        f"'{settings.proxy_network}'"
+    )

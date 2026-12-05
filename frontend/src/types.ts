@@ -26,7 +26,8 @@ export interface SettingsInfo {
   proxy_network: string;
   panel_container_name: string;
   panel_internal_port: number;
-  project_container_name: string;
+  panel_caddy_container_name: string;
+  project_caddy_container_name: string;
   project_upstream_port: number;
   database_configured: boolean;
 }

@@ -11,7 +11,8 @@ services:
     environment:
       PANEL_DB_PATH: /data/panel.db
       DEPLOY_ROOT: /deployments
-      PROJECT_CONTAINER_NAME: ${PROJECT_CONTAINER_NAME:-app}
+      PANEL_CADDY_CONTAINER_NAME: ${PANEL_CADDY_CONTAINER_NAME:-sites-admin-panel-caddy}
+      PROJECT_CADDY_CONTAINER_NAME: ${PROJECT_CADDY_CONTAINER_NAME:-project-caddy}
       SESSION_SECURE: "false"
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}

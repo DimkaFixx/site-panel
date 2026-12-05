@@ -18,10 +18,15 @@ class Settings(BaseSettings):
     panel_container_name: str = "sites-admin-panel-1"
     panel_internal_port: int = 80
 
-    # Fixed name of the deployed project's container. The project compose file
-    # must use `container_name: ${PROJECT_CONTAINER_NAME}` so Caddy can be
-    # configured in advance.
-    project_container_name: str = "app"
+    # Internal Caddy container in front of the panel. The server gateway
+    # proxies the panel domain to this container.
+    panel_caddy_container_name: str = "sites-admin-panel-caddy"
+
+    # Fixed name of the deployed project's internal Caddy container. The
+    # project compose file must use
+    # `container_name: ${PROJECT_CADDY_CONTAINER_NAME}` so the server gateway
+    # can be configured in advance.
+    project_caddy_container_name: str = ""
     project_upstream_port: int = 80
 
     # Target application database (Postgres) used by the "drop tables" button.
@@ -41,6 +46,10 @@ class Settings(BaseSettings):
     @property
     def deploy_root_resolved(self) -> Path:
         return self.deploy_root.expanduser().resolve()
+
+    @property
+    def project_caddy_name(self) -> str:
+        return self.project_caddy_container_name or "project-caddy"
 
 
 @lru_cache

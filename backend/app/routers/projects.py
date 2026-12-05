@@ -183,7 +183,7 @@ async def caddy_upstream(
 ) -> dict[str, str]:
     await _get_project(session, project_id)
     upstream = (
-        f"{settings.project_container_name}:{settings.project_upstream_port}"
+        f"{settings.project_caddy_name}:{settings.project_upstream_port}"
     )
     return {
         "upstream": upstream,

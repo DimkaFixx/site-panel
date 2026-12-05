@@ -1,0 +1,3 @@
+:80 {
+    reverse_proxy admin-panel:80
+}

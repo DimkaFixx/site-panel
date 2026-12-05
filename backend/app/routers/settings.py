@@ -39,6 +39,22 @@ async def update_template(
     return {"content": setting.value}
 
 
+@router.post("/template/reset")
+async def reset_template(
+    _: User = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, str]:
+    content = default_template()
+    setting = await session.get(Setting, TEMPLATE_KEY)
+    if setting:
+        setting.value = content
+    else:
+        setting = Setting(key=TEMPLATE_KEY, value=content)
+    session.add(setting)
+    await session.commit()
+    return {"content": setting.value}
+
+
 @router.get("/info")
 async def get_info(_: User = Depends(get_current_user)) -> dict[str, object]:
     return {
@@ -46,7 +62,8 @@ async def get_info(_: User = Depends(get_current_user)) -> dict[str, object]:
         "proxy_network": settings.proxy_network,
         "panel_container_name": settings.panel_container_name,
         "panel_internal_port": settings.panel_internal_port,
-        "project_container_name": settings.project_container_name,
+        "panel_caddy_container_name": settings.panel_caddy_container_name,
+        "project_caddy_container_name": settings.project_caddy_name,
         "project_upstream_port": settings.project_upstream_port,
         "database_configured": bool(settings.database_url),
     }

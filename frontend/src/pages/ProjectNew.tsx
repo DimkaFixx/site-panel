@@ -84,8 +84,8 @@ export function ProjectNew() {
       <div>
         <h1 className="text-2xl font-semibold">Новый проект</h1>
         <p className="text-sm text-panel-400">
-          Репозиторий будет склонирован в DEPLOY_ROOT. Имя контейнера и порт
-          заданы в .env.
+          Репозиторий будет склонирован в DEPLOY_ROOT. Имя внутреннего Caddy
+          проекта и порт 80 заданы в .env.
         </p>
       </div>
 
