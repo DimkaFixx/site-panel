@@ -45,7 +45,7 @@ class Deployment(SQLModel, table=True):
     user_id: int | None = Field(default=None, foreign_key="user.id")
     repo_url: str
     branch: str
-    action: str = Field(default="clone")  # clone | pull | wipe
+    action: str = Field(default="clone")  # clone | pull | wipe | stop
     reset_db: bool = Field(default=False)
     wipe_volumes: bool = Field(default=False)
     status: str = Field(default="running")  # running | success | failed

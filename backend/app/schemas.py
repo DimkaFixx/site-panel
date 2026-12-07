@@ -30,13 +30,6 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
 
 
-class ProjectCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    repo_url: str
-    branch: str = "main"
-    db_url: str | None = None
-
-
 class ProjectUpdate(BaseModel):
     name: str | None = None
     repo_url: str | None = None
@@ -57,10 +50,6 @@ class ProjectOut(BaseModel):
     last_deploy_at: datetime | None
     created_at: datetime
     updated_at: datetime
-
-
-class BranchListIn(BaseModel):
-    repo_url: str
 
 
 class DeployIn(BaseModel):

@@ -50,9 +50,10 @@ export function Dashboard() {
         </div>
         <div className="card space-y-4 text-center">
           <p className="text-panel-300">Проект ещё не настроен.</p>
-          <Link to="/projects/new" className="btn-primary inline-flex">
-            Создать проект
-          </Link>
+          <p className="text-sm text-panel-400">
+            Укажи <code className="font-mono">PROJECT_REPO_URL</code> в{" "}
+            <code className="font-mono">.env</code> и перезапусти панель.
+          </p>
         </div>
       </div>
     );

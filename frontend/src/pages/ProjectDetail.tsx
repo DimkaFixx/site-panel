@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api } from "../api/client";
+import { ContainerLogs } from "../components/ContainerLogs";
 import { CopyButton } from "../components/CopyButton";
 import { DeployLog } from "../components/DeployLog";
 import { StatusBadge } from "../components/StatusBadge";
@@ -26,7 +27,6 @@ function toForm(project: Project): FormState {
 export function ProjectDetail() {
   const { id } = useParams();
   const projectId = Number(id);
-  const navigate = useNavigate();
 
   const [project, setProject] = useState<Project | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
@@ -152,14 +152,27 @@ export function ProjectDetail() {
     }
   };
 
-  const remove = async () => {
-    if (!window.confirm("Удалить проект? Контейнеры будут остановлены.")) return;
+  const stop = async () => {
+    if (
+      !window.confirm(
+        "Остановить контейнеры проекта? Данные в volumes сохранятся.",
+      )
+    ) {
+      return;
+    }
     setBusy(true);
+    setError(null);
+    setNotice(null);
     try {
-      await api.del(`/api/projects/${projectId}`);
-      navigate("/");
+      const dep = await api.post<Deployment>(
+        `/api/projects/${projectId}/stop`,
+      );
+      setActiveDeployId(dep.id);
+      await loadDeployments();
+      await refreshProject();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ошибка удаления");
+      setError(err instanceof Error ? err.message : "Ошибка остановки");
+    } finally {
       setBusy(false);
     }
   };
@@ -190,9 +203,6 @@ export function ProjectDetail() {
             {project.repo_url} @ {project.branch}
           </div>
         </div>
-        <button className="btn-danger" onClick={remove} disabled={busy}>
-          Удалить проект
-        </button>
       </div>
 
       {error && (
@@ -253,13 +263,30 @@ export function ProjectDetail() {
             </label>
           </div>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             className="btn-primary"
             onClick={deploy}
-            disabled={busy || project.status === "deploying"}
+            disabled={
+              busy ||
+              project.status === "deploying" ||
+              project.status === "stopping"
+            }
           >
-            {project.status === "deploying" ? "Деплой идёт..." : "Запустить деплой"}
+            {project.status === "deploying"
+              ? "Деплой идёт..."
+              : "Запустить деплой"}
+          </button>
+          <button
+            className="btn-secondary"
+            onClick={stop}
+            disabled={
+              busy ||
+              project.status === "deploying" ||
+              project.status === "stopping"
+            }
+          >
+            {project.status === "stopping" ? "Остановка..." : "Остановить"}
           </button>
           <span className="text-xs text-panel-400">
             Обновление: git fetch + reset. При смене репозитория — полная
@@ -285,6 +312,8 @@ export function ProjectDetail() {
           />
         </div>
       )}
+
+      <ContainerLogs projectId={projectId} status={project.status} />
 
       <div className="card space-y-4">
         <h2 className="font-medium">Настройки проекта</h2>

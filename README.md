@@ -5,12 +5,14 @@
 ## Возможности
 
 - Вход по логину/паролю, несколько пользователей, роли `admin` / `member`.
-- Один проект: репозиторий и ветка (выбором из списка). Создать второй проект нельзя.
+- Один проект: репозиторий и ветка (выбором из списка). Задаётся через `PROJECT_REPO_URL` в `.env` и создаётся автоматически при первом старте; создавать и удалять проекты из панели нельзя.
 - Репозиторий клонируется прямо в `DEPLOY_ROOT`; у проекта есть свой внутренний Caddy на `:80`, его имя задаётся в `.env`.
 - У панели тоже есть внутренний Caddy; наружный `caddy_gateway` терминирует TLS и проксирует домены по именам контейнеров.
 - Умная синхронизация git: `clone` / `pull` (fetch + hard reset) / полная перезаливка при смене репозитория.
 - Деплой через `docker compose -p <slug> -f docker-compose.prod.yml up -d --build`.
+- Остановка проекта одной кнопкой: контейнеры гасятся, данные в volumes сохраняются; повторный деплой поднимает стек заново.
 - Live-логи деплоя (SSE) и история.
+- Live-логи контейнеров проекта (все сервисы или выбранный сервис) через `docker compose logs --follow`.
 - Кнопка сброса БД PostgreSQL (удаляет все таблицы в `public`, саму БД не трогает).
 - Страница с шаблоном/инструкцией для AI-агентов.
 - Готовый `reverse_proxy`-upstream для серверного шлюза (домен настраивается заранее в Caddyfile).
@@ -23,8 +25,8 @@
    │
    ▼
 caddy_gateway (80/443, TLS, proxy_net)   ← общий шлюз сервера
-   ├── panel.example.com -> sites-admin-panel-caddy:80 -> admin-panel:80
-   └── app.example.com   -> project-caddy:80           -> app:<порт>
+   ├── домен панели -> sites-admin-panel-caddy:80 -> admin-panel:80
+   └── домен сайта  -> project-caddy:80           -> app:<порт>
 
 каждый сайт: внутренний Caddy (caddy:2-alpine) в app-net + proxy_net
 ```
@@ -65,7 +67,7 @@ npm install
 npm run dev
 ```
 
-Открой `http://localhost:5173`. Логин по умолчанию — из `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
+Открой `http://localhost:5173`. Логин по умолчанию — из `ADMIN_USERNAME` / `ADMIN_PASSWORD`. Чтобы появился проект, задай `PROJECT_REPO_URL` (и при необходимости `PROJECT_BRANCH`) в `.env` до запуска — единственный проект создастся при старте.
 
 ## Локальный запуск через Docker Compose
 
@@ -90,6 +92,8 @@ docker compose down -v     # снести sqlite панели, локальну�
 
 ## Деплой панели на сервер
 
+Панель и задеплоенный сайт работают на том же сервере, где запущен серверный `caddy_gateway`. Домены в репозитории не хранятся — блоки с ними живут только в Caddyfile шлюза на сервере.
+
 1. Создай сеть (если ещё нет):
    ```bash
    docker network create proxy_net
@@ -98,33 +102,30 @@ docker compose down -v     # снести sqlite панели, локальну�
    ```bash
    cp .env.example .env
    # обязательно поменяй ADMIN_PASSWORD, укажи DEPLOY_ROOT,
-   # PANEL_CADDY_CONTAINER_NAME и PROJECT_CADDY_CONTAINER_NAME
+   # PANEL_CADDY_CONTAINER_NAME, PROJECT_CADDY_CONTAINER_NAME и PROJECT_REPO_URL
    ```
 3. Собери и запусти:
    ```bash
    docker compose -f docker-compose.prod.yml up -d --build
    ```
-   Поднимутся `sites-admin-panel-1` (панель) и `sites-admin-panel-caddy` (её внутренний Caddy).
-4. В Caddyfile **серверного шлюза** `caddy_gateway` пропиши домены и перезагрузи его:
+   Поднимутся `sites-admin-panel-1` (панель) и `sites-admin-panel-caddy` (её внутренний Caddy). Если задан `PROJECT_REPO_URL`, единственный проект создастся автоматически при первом старте.
+4. В Caddyfile **серверного шлюза** `caddy_gateway` добавь блоки для своих доменов. Внутри блока панели `reverse_proxy` должен смотреть на `sites-admin-panel-caddy:80`, внутри блока сайта — на `project-caddy:80`:
    ```caddyfile
-   panel.example.com {
-       encode zstd gzip
-       reverse_proxy sites-admin-panel-caddy:80
-   }
+   # внутри блока домена панели
+   reverse_proxy sites-admin-panel-caddy:80
 
-   # Домен проекта можно настроить заранее: имя внутреннего Caddy проекта
-   # фиксировано в .env (PROJECT_CADDY_CONTAINER_NAME).
-   app.example.com {
-       encode zstd gzip
-       reverse_proxy project-caddy:80
-   }
+   # внутри блока домена сайта
+   reverse_proxy project-caddy:80
    ```
+   Сами домены задаются только в этом файле на сервере.
+5. Перезагрузи шлюз. Без reload он продолжит отдавать старый конфиг, и для нового домена будет ошибка TLS:
    ```bash
+   docker exec caddy_gateway caddy validate --config /etc/caddy/Caddyfile
    docker exec caddy_gateway caddy reload --config /etc/caddy/Caddyfile
    ```
-5. Открой `https://panel.example.com`.
+6. Открой панель по её домену по HTTPS.
 
-> Панель не управляет `caddy_gateway` и не редактирует его Caddyfile. Пример для шлюза — `deploy/gateway.Caddyfile.example`. Внутренний Caddy панели — `deploy/panel.Caddyfile`.
+> Панель не управляет `caddy_gateway` и не редактирует его Caddyfile. Внутренний Caddy панели — `deploy/panel.Caddyfile`.
 
 ## Контракт проекта, который деплоится
 
@@ -179,6 +180,9 @@ DATABASE_URL=postgresql://user:password@host.docker.internal:5432/dbname
 | `SESSION_SECURE` | `true` для HTTPS (в проде) |
 | `PANEL_DB_PATH` | SQLite панели (в compose — `/data/panel.db`) |
 | `DEPLOY_ROOT` | абсолютный путь единственного проекта (репозиторий клонируется прямо в него) |
+| `PROJECT_NAME` | отображаемое имя единственного проекта при автосиде |
+| `PROJECT_REPO_URL` | репозиторий единственного проекта; при пустой БД проект создаётся при старте |
+| `PROJECT_BRANCH` | ветка по умолчанию для автосида (по умолчанию `main`) |
 | `PANEL_CADDY_CONTAINER_NAME` | имя внутреннего Caddy панели, по умолчанию `sites-admin-panel-caddy` |
 | `PROJECT_CADDY_CONTAINER_NAME` | имя внутреннего Caddy проекта, по умолчанию `project-caddy` |
 | `PROXY_NETWORK` | внешняя сеть Caddy, по умолчанию `proxy_net` |
@@ -198,7 +202,7 @@ DATABASE_URL=postgresql://user:password@host.docker.internal:5432/dbname
 ```
 backend/    FastAPI, SQLite, git/compose/db-сброс
 frontend/   React + Vite + Tailwind
-deploy/     panel.Caddyfile (внутренний Caddy панели) + пример шлюза
+deploy/     panel.Caddyfile (внутренний Caddy панели)
 Dockerfile  multi-stage сборка панели
 docker-compose.prod.yml
 ```
@@ -207,6 +211,7 @@ docker-compose.prod.yml
 
 - **Compose не находит проект**: убедись, что `DEPLOY_ROOT` смонтирован в контейнер по тому же пути, что и на хосте.
 - **Caddy не видит контейнер**: внутренний Caddy сайта и `caddy_gateway` должны быть в одной external-сети `proxy_net`; проверь `container_name` и `docker network inspect proxy_net`.
-- **`SSL_ERROR_INTERNAL_ERROR_ALERT` / нет сертификата**: домен не добавлен в `caddy_gateway` или шлюз не перезагружен; `reverse_proxy` должен указывать на `sites-admin-panel-caddy:80` / `project-caddy:80`.
+- **`SSL_ERROR_INTERNAL_ERROR_ALERT` / нет сертификата**: у шлюза нет сертификата для запрошенного домена. Проверь, что домен добавлен в Caddyfile `caddy_gateway`, шлюз перезагружен (`docker exec caddy_gateway caddy reload --config /etc/caddy/Caddyfile`), A/AAAA-запись домена указывает на сервер, а порты 80/443 доступны извне и не заняты другим процессом. Логи выпуска: `docker logs -f caddy_gateway`.
+- **`502 Bad Gateway`**: TLS уже работает, но шлюз не достучался до апстрима. `reverse_proxy` должен указывать на `sites-admin-panel-caddy:80` (панель) или `project-caddy:80` (сайт); контейнер должен быть в `proxy_net` и запущен. Диагностика: `docker logs --tail 80 caddy_gateway`, `docker network inspect proxy_net`, `docker exec caddy_gateway wget -qO- http://sites-admin-panel-caddy/api/health`. Остановленный проект тоже даёт 502 у шлюза — это ожидаемо.
 - **Ошибка `permission denied` на docker.sock**: контейнер запускается от root, сокет должен быть доступен.
 - **Репозиторий не клонируется**: панель не использует SSH-ключи. Репозиторий должен клонироваться без интерактивного ввода — публичный HTTPS, либо HTTPS-URL с токеном/credential helper.

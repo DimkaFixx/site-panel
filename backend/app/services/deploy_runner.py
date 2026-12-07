@@ -69,6 +69,61 @@ def schedule(deployment_id: int) -> None:
     task.add_done_callback(_tasks.discard)
 
 
+def schedule_stop(deployment_id: int) -> None:
+    task = asyncio.create_task(run_stop(deployment_id))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
+async def run_stop(deployment_id: int) -> None:
+    broker = get_broker(deployment_id)
+
+    async with async_session() as session:
+        deployment = await session.get(Deployment, deployment_id)
+        if deployment is None:
+            return
+        project = await session.get(Project, deployment.project_id)
+        if project is None:
+            deployment.status = "failed"
+            deployment.log = "Project not found"
+            deployment.finished_at = utcnow()
+            await session.commit()
+            await broker.finish()
+            return
+
+        lock = _project_lock(project.id)
+        async with lock:
+            project.status = "stopping"
+            project.updated_at = utcnow()
+            await session.commit()
+
+            await broker.emit(
+                f"Stop #{deployment.id} for project '{project.name}'"
+            )
+
+            try:
+                if not docker.compose_file_exists(project):
+                    raise RuntimeError(
+                        "docker-compose.prod.yml not found in repository root."
+                    )
+                await docker.down(
+                    project, broker.emit, remove_volumes=False, strict=True
+                )
+                deployment.status = "success"
+                project.status = "stopped"
+                await broker.emit("Project stopped")
+            except Exception as exc:  # noqa: BLE001
+                await broker.emit(f"ERROR: {exc}")
+                deployment.status = "failed"
+                project.status = "error"
+            finally:
+                deployment.log = "\n".join(line for _, line in broker.history)
+                deployment.finished_at = utcnow()
+                project.updated_at = utcnow()
+                await session.commit()
+                await broker.finish()
+
+
 async def run_deploy(deployment_id: int) -> None:
     broker = get_broker(deployment_id)
 

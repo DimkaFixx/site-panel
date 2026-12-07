@@ -5,8 +5,8 @@
 Схема как у эталонного проекта: у каждого сайта есть **свой внутренний Caddy** на `:80`, а серверный `caddy_gateway` терминирует TLS и проксирует домен на этот внутренний Caddy по имени контейнера.
 
 ```
-caddy_gateway (80/443, TLS)
-└── app.example.com → ${PROJECT_CADDY_CONTAINER_NAME}:80 → app:<внутренний порт>
+caddy_gateway (80/443, TLS, proxy_net)
+└── → ${PROJECT_CADDY_CONTAINER_NAME}:80 → app:<внутренний порт>
 ```
 
 ## Жёсткие требования
@@ -86,14 +86,12 @@ networks:
 ## Как это связано с сервером
 
 - Панель передаёт `PROJECT_CADDY_CONTAINER_NAME` в окружение `docker compose`, поэтому подстановка в `container_name` работает автоматически.
-- `caddy_gateway` настраивается заранее по этому имени:
+- В Caddyfile `caddy_gateway` блок для домена сайта проксирует на внутренний Caddy проекта:
   ```caddyfile
-  app.example.com {
-      encode zstd gzip
-      reverse_proxy project-caddy:80
-  }
+  encode zstd gzip
+  reverse_proxy project-caddy:80
   ```
-  где `project-caddy` — значение `PROJECT_CADDY_CONTAINER_NAME` из `.env` панели.
+  где `project-caddy` — значение `PROJECT_CADDY_CONTAINER_NAME` из `.env` панели. Сам домен задаётся только в Caddyfile шлюза на сервере.
 - После деплоя панель проверяет, что контейнер `${PROJECT_CADDY_CONTAINER_NAME}` запущен и подключён к `proxy_net`. Если это не так — деплой падает с ошибкой.
 
 ## Переменные окружения

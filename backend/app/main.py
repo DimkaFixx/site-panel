@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
@@ -13,15 +14,23 @@ from .config import settings
 from .db import async_session, init_db
 from .models import Deployment, Project, Setting, User, utcnow
 from .routers import auth, deployments, projects, settings as settings_router, users
-from .security import hash_password, verify_password
+from .security import (
+    hash_password,
+    is_valid_branch,
+    is_valid_repo_url,
+    slugify,
+    verify_password,
+)
 from .services.template import default_template
+
+logger = logging.getLogger(__name__)
 
 
 async def _reset_stale_state() -> None:
     """Mark deployments interrupted by a restart as failed."""
     async with async_session() as session:
         projects = await session.exec(
-            select(Project).where(Project.status == "deploying")
+            select(Project).where(Project.status.in_(["deploying", "stopping"]))
         )
         for project in projects.all():
             project.status = "error"
@@ -81,9 +90,42 @@ async def _ensure_env_admin(session) -> None:
         session.add(user)
 
 
+async def _ensure_env_project(session) -> None:
+    """Seed the single project from .env when the DB is empty."""
+    repo_url = (settings.project_repo_url or "").strip()
+    if not repo_url:
+        return
+
+    existing = await session.exec(select(Project))
+    if existing.first():
+        return
+
+    if not is_valid_repo_url(repo_url):
+        logger.warning(
+            "PROJECT_REPO_URL is not a valid repository URL, skipping seed"
+        )
+        return
+
+    name = (settings.project_name or "").strip() or "site"
+    slug = slugify(name) or "site"
+    branch = (settings.project_branch or "").strip() or "main"
+    if not is_valid_branch(branch):
+        branch = "main"
+
+    session.add(
+        Project(
+            name=name,
+            slug=slug,
+            repo_url=repo_url,
+            branch=branch,
+        )
+    )
+
+
 async def _seed() -> None:
     async with async_session() as session:
         await _ensure_env_admin(session)
+        await _ensure_env_project(session)
         template = await session.get(Setting, "agent_template")
         if not template:
             session.add(
