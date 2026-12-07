@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api/client";
+import { useAuth } from "../auth";
 import { ContainerLogs } from "../components/ContainerLogs";
 import { CopyButton } from "../components/CopyButton";
 import { DeployLog } from "../components/DeployLog";
+import { ProjectEnv } from "../components/ProjectEnv";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatDate } from "../lib";
 import type { Deployment, Project, SettingsInfo } from "../types";
@@ -27,6 +29,8 @@ function toForm(project: Project): FormState {
 export function ProjectDetail() {
   const { id } = useParams();
   const projectId = Number(id);
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
 
   const [project, setProject] = useState<Project | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
@@ -226,6 +230,7 @@ export function ProjectDetail() {
                 className="input"
                 value={deployBranch}
                 onChange={(e) => setDeployBranch(e.target.value)}
+                disabled={!isAdmin}
               >
                 {branchOptions.map((branch) => (
                   <option key={branch} value={branch}>
@@ -236,7 +241,7 @@ export function ProjectDetail() {
               <button
                 className="btn-secondary whitespace-nowrap"
                 onClick={fetchBranches}
-                disabled={busy}
+                disabled={busy || !isAdmin}
               >
                 Обновить ветки
               </button>
@@ -249,6 +254,7 @@ export function ProjectDetail() {
                 className="accent-accent-500"
                 checked={resetDb}
                 onChange={(e) => setResetDb(e.target.checked)}
+                disabled={!isAdmin}
               />
               Удалить все таблицы БД (public schema)
             </label>
@@ -258,9 +264,15 @@ export function ProjectDetail() {
                 className="accent-accent-500"
                 checked={wipeVolumes}
                 onChange={(e) => setWipeVolumes(e.target.checked)}
+                disabled={!isAdmin}
               />
               Удалить docker volumes при полной перезаливке
             </label>
+            {!isAdmin && (
+              <span className="text-xs text-panel-400">
+                Ветка и destructive-опции доступны только admin.
+              </span>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -372,6 +384,8 @@ export function ProjectDetail() {
           Сохранить
         </button>
       </div>
+
+      {isAdmin && <ProjectEnv projectId={projectId} />}
 
       <div className="card space-y-3">
         <div className="flex items-center justify-between">

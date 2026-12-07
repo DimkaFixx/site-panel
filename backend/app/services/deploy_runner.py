@@ -165,7 +165,7 @@ async def run_deploy(deployment_id: int) -> None:
             )
 
             try:
-                target = project_root()
+                target = project_root(project)
 
                 action = await git.classify(target, deployment.repo_url)
                 deployment.action = action

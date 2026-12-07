@@ -21,6 +21,17 @@ export interface Project {
   updated_at: string;
 }
 
+export interface AuditEntry {
+  id: number;
+  user_id: number | null;
+  username: string;
+  action: string;
+  target: string;
+  details: string;
+  ip: string | null;
+  created_at: string;
+}
+
 export interface SettingsInfo {
   deploy_root: string;
   proxy_network: string;

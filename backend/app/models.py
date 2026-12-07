@@ -55,6 +55,17 @@ class Deployment(SQLModel, table=True):
     finished_at: NaiveDatetime | None = Field(default=None)
 
 
+class AuditLog(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int | None = Field(default=None, index=True)
+    username: str = Field(default="")
+    action: str = Field(index=True)
+    target: str = Field(default="")
+    details: str = Field(default="", sa_column=Column(Text))
+    ip: str | None = Field(default=None)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+
+
 class Setting(SQLModel, table=True):
     key: str = Field(primary_key=True)
     value: str = Field(sa_column=Column(Text))

@@ -13,7 +13,14 @@ from starlette.requests import Request
 from .config import settings
 from .db import async_session, init_db
 from .models import Deployment, Project, Setting, User, utcnow
-from .routers import auth, deployments, projects, settings as settings_router, users
+from .routers import (
+    audit,
+    auth,
+    deployments,
+    projects,
+    settings as settings_router,
+    users,
+)
 from .security import (
     hash_password,
     is_valid_branch,
@@ -24,6 +31,8 @@ from .security import (
 from .services.template import default_template
 
 logger = logging.getLogger(__name__)
+
+MAX_BODY_BYTES = 1_000_000
 
 
 async def _reset_stale_state() -> None:
@@ -160,6 +169,17 @@ app.add_middleware(
 @app.middleware("http")
 async def enforce_origin(request: Request, call_next):
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        length = request.headers.get("content-length")
+        if length:
+            try:
+                too_large = int(length) > MAX_BODY_BYTES
+            except ValueError:
+                too_large = True
+            if too_large:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Request body too large"},
+                )
         origin = request.headers.get("origin")
         if origin:
             host = request.headers.get("host", "")
@@ -180,6 +200,7 @@ app.include_router(users.router)
 app.include_router(projects.router)
 app.include_router(deployments.router)
 app.include_router(settings_router.router)
+app.include_router(audit.router)
 
 
 @app.get("/api/health")
@@ -202,16 +223,21 @@ def _find_frontend_dist() -> Path | None:
 
 _dist = _find_frontend_dist()
 if _dist is not None:
-    if (_dist / "assets").is_dir():
+    _dist_base = _dist.resolve()
+    if (_dist_base / "assets").is_dir():
         app.mount(
-            "/assets", StaticFiles(directory=_dist / "assets"), name="assets"
+            "/assets",
+            StaticFiles(directory=_dist_base / "assets"),
+            name="assets",
         )
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not found")
-        candidate = _dist / full_path
-        if full_path and candidate.is_file():
+        if "\x00" in full_path or full_path.startswith(("/", "\\")):
+            return FileResponse(_dist_base / "index.html")
+        candidate = (_dist_base / full_path).resolve()
+        if candidate.is_relative_to(_dist_base) and candidate.is_file():
             return FileResponse(candidate)
-        return FileResponse(_dist / "index.html")
+        return FileResponse(_dist_base / "index.html")

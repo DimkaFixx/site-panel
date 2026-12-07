@@ -3,6 +3,7 @@ import re
 import secrets
 import time
 from collections import defaultdict, deque
+from urllib.parse import urlsplit, urlunsplit
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, VerifyMismatchError
@@ -33,10 +34,35 @@ def hash_token(token: str) -> str:
 
 _SLUG_RE = re.compile(r"^[a-z0-9-]{1,40}$")
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9._/@+-]{1,120}$")
+_SERVICE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
 def is_valid_slug(slug: str) -> bool:
     return bool(_SLUG_RE.match(slug))
+
+
+def is_valid_service_name(name: str) -> bool:
+    return bool(_SERVICE_RE.match(name or ""))
+
+
+def redact_url(url: str) -> str:
+    """Mask a password embedded in a URL: scheme://user:pass@host -> scheme://user:***@host."""
+    if not url or "@" not in url:
+        return url
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return url
+    if not parsed.password:
+        return url
+    userinfo, sep, host = parsed.netloc.rpartition("@")
+    if not sep:
+        return url
+    user = userinfo.split(":", 1)[0]
+    netloc = f"{user}:***@{host}" if user else f"***@{host}"
+    return urlunsplit(
+        (parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment)
+    )
 
 
 def slugify(value: str) -> str:

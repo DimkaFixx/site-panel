@@ -4,6 +4,7 @@ import shlex
 from typing import Awaitable, Callable
 
 from ..config import settings
+from ..security import redact_url
 
 Emit = Callable[[str], Awaitable[None]]
 
@@ -30,7 +31,7 @@ async def run_stream(
     env_extra: dict[str, str] | None = None,
     timeout: int | None = None,
 ) -> None:
-    await emit("$ " + " ".join(shlex.quote(c) for c in cmd))
+    await emit("$ " + " ".join(shlex.quote(redact_url(c)) for c in cmd))
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         cwd=cwd,

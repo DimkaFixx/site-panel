@@ -9,7 +9,7 @@ from ..db import async_session, get_session
 from ..deps import get_current_user
 from ..models import Deployment, Project, User, utcnow
 from ..schemas import DeployIn, DeploymentOut
-from ..security import is_valid_branch
+from ..security import is_valid_branch, is_valid_service_name
 from ..services import docker
 from ..services.deploy_runner import get_existing_broker, schedule, schedule_stop
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -34,7 +34,22 @@ async def deploy_project(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    branch = payload.branch or project.branch
+    if user.role != "admin":
+        if payload.branch is not None and payload.branch != project.branch:
+            raise HTTPException(
+                status_code=403,
+                detail="Only admins can deploy a different branch",
+            )
+        if payload.reset_db or payload.wipe_volumes:
+            raise HTTPException(
+                status_code=403,
+                detail="Only admins can reset the database or wipe volumes",
+            )
+
+    if user.role == "admin":
+        branch = payload.branch or project.branch
+    else:
+        branch = project.branch
     if not is_valid_branch(branch):
         raise HTTPException(status_code=400, detail="Invalid branch name")
 
@@ -140,7 +155,9 @@ async def list_project_services(
         services = await docker.list_services(project)
     except RuntimeError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"services": services}
+    return {
+        "services": [name for name in services if is_valid_service_name(name)]
+    }
 
 
 @router.get("/api/projects/{project_id}/logs")
@@ -162,6 +179,8 @@ async def project_container_logs(
         )
 
     if service:
+        if not is_valid_service_name(service):
+            raise HTTPException(status_code=400, detail="Unknown service")
         try:
             services = await docker.list_services(project)
         except RuntimeError as exc:

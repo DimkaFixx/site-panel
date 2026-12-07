@@ -32,9 +32,14 @@ export function Layout() {
             Шаблон для агентов
           </NavLink>
           {user?.role === "admin" && (
-            <NavLink to="/users" className={navLink}>
-              Пользователи
-            </NavLink>
+            <>
+              <NavLink to="/audit" className={navLink}>
+                Аудит
+              </NavLink>
+              <NavLink to="/users" className={navLink}>
+                Пользователи
+              </NavLink>
+            </>
           )}
         </nav>
         <div className="border-t border-panel-800 pt-4">

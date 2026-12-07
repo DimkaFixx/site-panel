@@ -5,13 +5,11 @@ from pathlib import Path
 from ..config import settings
 from ..models import Project
 from .commands import CommandError, Emit, build_env, run_capture, run_stream
-from .paths import project_root
-
-COMPOSE_FILE = "docker-compose.prod.yml"
+from .paths import COMPOSE_FILE, project_root
 
 
 def target_of(project: Project) -> Path:
-    return project_root()
+    return project_root(project)
 
 
 def compose_env() -> dict[str, str]:

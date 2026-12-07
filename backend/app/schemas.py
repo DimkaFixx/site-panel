@@ -37,6 +37,10 @@ class ProjectUpdate(BaseModel):
     db_url: str | None = None
 
 
+class ProjectEnvIn(BaseModel):
+    content: str = Field(default="", max_length=512_000)
+
+
 class ProjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
