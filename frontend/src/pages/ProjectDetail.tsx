@@ -150,10 +150,24 @@ export function ProjectDetail() {
   };
 
   const deploy = async () => {
+    const nextRepo = form?.repo_url.trim() ?? "";
+    if (!nextRepo) {
+      setError("Сначала укажи репозиторий");
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
+      if (nextRepo !== project?.repo_url) {
+        const saved = await api.patch<Project>(
+          `/api/projects/${projectId}`,
+          { repo_url: nextRepo, name: form?.name ?? "" },
+        );
+        setProject(saved);
+        setForm(toForm(saved));
+        setNotice("Репозиторий сохранён");
+      }
       const dep = await api.post<Deployment>(
         `/api/projects/${projectId}/deploy`,
         {
@@ -240,6 +254,19 @@ export function ProjectDetail() {
 
       <div className="card space-y-4">
         <h2 className="font-medium">Деплой</h2>
+        <div>
+          <label className="label">Репозиторий</label>
+          <input
+            className="input font-mono"
+            value={form.repo_url}
+            onChange={(e) => updateRepo(e.target.value)}
+            placeholder="https://github.com/user/repo.git"
+          />
+          <p className="mt-1 text-xs text-panel-400">
+            Ссылка на git-репозиторий. Имя подставится из ссылки, ветку выбери
+            ниже.
+          </p>
+        </div>
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label className="label">Ветка</label>
@@ -299,7 +326,7 @@ export function ProjectDetail() {
             onClick={deploy}
             disabled={
               busy ||
-              !project.repo_url ||
+              !form.repo_url.trim() ||
               project.status === "deploying" ||
               project.status === "stopping"
             }
@@ -358,14 +385,6 @@ export function ProjectDetail() {
                 setForm({ ...form, name: e.target.value });
                 setNameEdited(true);
               }}
-            />
-          </div>
-          <div>
-            <label className="label">Репозиторий</label>
-            <input
-              className="input font-mono"
-              value={form.repo_url}
-              onChange={(e) => updateRepo(e.target.value)}
             />
           </div>
           <div>
