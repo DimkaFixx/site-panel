@@ -1,4 +1,3 @@
-import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
@@ -23,14 +22,10 @@ from .routers import (
 )
 from .security import (
     hash_password,
-    is_valid_branch,
-    is_valid_repo_url,
     slugify,
     verify_password,
 )
 from .services.template import default_template
-
-logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 1_000_000
 
@@ -99,34 +94,22 @@ async def _ensure_env_admin(session) -> None:
         session.add(user)
 
 
-async def _ensure_env_project(session) -> None:
-    """Seed the single project from .env when the DB is empty."""
-    repo_url = (settings.project_repo_url or "").strip()
-    if not repo_url:
-        return
+async def _ensure_project(session) -> None:
+    """Create the single panel project on first start (when the DB is empty).
 
+    The repository URL and branch are configured from the panel UI afterwards.
+    """
     existing = await session.exec(select(Project))
     if existing.first():
         return
 
-    if not is_valid_repo_url(repo_url):
-        logger.warning(
-            "PROJECT_REPO_URL is not a valid repository URL, skipping seed"
-        )
-        return
-
-    name = (settings.project_name or "").strip() or "site"
-    slug = slugify(name) or "site"
-    branch = (settings.project_branch or "").strip() or "main"
-    if not is_valid_branch(branch):
-        branch = "main"
-
+    name = "site"
     session.add(
         Project(
             name=name,
-            slug=slug,
-            repo_url=repo_url,
-            branch=branch,
+            slug=slugify(name) or "site",
+            repo_url="",
+            branch="main",
         )
     )
 
@@ -134,7 +117,7 @@ async def _ensure_env_project(session) -> None:
 async def _seed() -> None:
     async with async_session() as session:
         await _ensure_env_admin(session)
-        await _ensure_env_project(session)
+        await _ensure_project(session)
         template = await session.get(Setting, "agent_template")
         if not template:
             session.add(

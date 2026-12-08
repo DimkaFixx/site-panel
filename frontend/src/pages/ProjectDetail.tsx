@@ -7,7 +7,7 @@ import { CopyButton } from "../components/CopyButton";
 import { DeployLog } from "../components/DeployLog";
 import { ProjectEnv } from "../components/ProjectEnv";
 import { StatusBadge } from "../components/StatusBadge";
-import { formatDate } from "../lib";
+import { formatDate, repoDirName } from "../lib";
 import type { Deployment, Project, SettingsInfo } from "../types";
 
 interface FormState {
@@ -38,6 +38,7 @@ export function ProjectDetail() {
   const [branches, setBranches] = useState<string[]>([]);
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [deployBranch, setDeployBranch] = useState("");
+  const [nameEdited, setNameEdited] = useState(false);
   const [resetDb, setResetDb] = useState(false);
   const [wipeVolumes, setWipeVolumes] = useState(false);
   const [activeDeployId, setActiveDeployId] = useState<number | null>(null);
@@ -72,6 +73,7 @@ export function ProjectDetail() {
         if (cancelled) return;
         setProject(data);
         setForm(toForm(data));
+        setNameEdited(false);
         setDeployBranch(data.branch);
       })
       .catch((err) =>
@@ -118,12 +120,26 @@ export function ProjectDetail() {
     }
   };
 
+  const updateRepo = (value: string) => {
+    if (!form) return;
+    const next: FormState = { ...form, repo_url: value };
+    if (!nameEdited && value.trim()) next.name = repoDirName(value);
+    setForm(next);
+    setBranches([]);
+    setDeployBranch("main");
+  };
+
   const fetchBranches = async () => {
+    if (!form?.repo_url.trim()) {
+      setError("Сначала укажи репозиторий");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const data = await api.post<{ branches: string[] }>(
         `/api/projects/${projectId}/branches`,
+        { repo_url: form.repo_url },
       );
       setBranches(data.branches);
     } catch (err) {
@@ -204,7 +220,9 @@ export function ProjectDetail() {
             <StatusBadge status={project.status} />
           </div>
           <div className="mt-1 font-mono text-xs text-panel-400">
-            {project.repo_url} @ {project.branch}
+            {project.repo_url
+              ? `${project.repo_url} @ ${project.branch}`
+              : "Репозиторий не задан"}
           </div>
         </div>
       </div>
@@ -281,6 +299,7 @@ export function ProjectDetail() {
             onClick={deploy}
             disabled={
               busy ||
+              !project.repo_url ||
               project.status === "deploying" ||
               project.status === "stopping"
             }
@@ -335,7 +354,10 @@ export function ProjectDetail() {
             <input
               className="input"
               value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              onChange={(e) => {
+                setForm({ ...form, name: e.target.value });
+                setNameEdited(true);
+              }}
             />
           </div>
           <div>
@@ -343,7 +365,7 @@ export function ProjectDetail() {
             <input
               className="input font-mono"
               value={form.repo_url}
-              onChange={(e) => setForm({ ...form, repo_url: e.target.value })}
+              onChange={(e) => updateRepo(e.target.value)}
             />
           </div>
           <div>

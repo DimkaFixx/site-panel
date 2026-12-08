@@ -17,9 +17,6 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
       ADMIN_PASSWORD_SYNC: ${ADMIN_PASSWORD_SYNC:-false}
-      PROJECT_NAME: ${PROJECT_NAME:-}
-      PROJECT_REPO_URL: ${PROJECT_REPO_URL:-}
-      PROJECT_BRANCH: ${PROJECT_BRANCH:-main}
       DATABASE_URL: postgresql://panel:panel@db:5432/app
     volumes:
       - ./backend:/app

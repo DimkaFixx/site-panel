@@ -34,6 +34,12 @@ async def deploy_project(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
+    if not (project.repo_url or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Set the project repository URL before deploying",
+        )
+
     if user.role != "admin":
         if payload.branch is not None and payload.branch != project.branch:
             raise HTTPException(

@@ -29,11 +29,6 @@ class Settings(BaseSettings):
     project_caddy_container_name: str = ""
     project_upstream_port: int = 80
 
-    # Single project seeded from .env on first start (when the DB is empty).
-    project_name: str = ""
-    project_repo_url: str = ""
-    project_branch: str = "main"
-
     # Target application database (Postgres) used by the "drop tables" button.
     database_url: str = ""
     # Panel's own metadata database (SQLite).

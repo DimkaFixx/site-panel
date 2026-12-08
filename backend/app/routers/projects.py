@@ -12,10 +12,10 @@ from ..config import settings
 from ..db import get_session
 from ..deps import get_current_user, require_admin
 from ..models import Project, User, utcnow
-from ..schemas import ProjectEnvIn, ProjectOut, ProjectUpdate
+from ..schemas import BranchesIn, ProjectEnvIn, ProjectOut, ProjectUpdate
 from ..security import is_valid_branch, is_valid_repo_url, redact_url
 from ..services import audit, git
-from ..services.paths import ENV_FILE, project_root
+from ..services.paths import ENV_FILE, project_root, repo_dir_name
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -67,16 +67,18 @@ async def update_project(
 ) -> Project:
     project = await _get_project(session, project_id)
     changes: dict[str, dict[str, object]] = {}
+    repo_changed = False
 
     if payload.repo_url is not None:
-        if not is_valid_repo_url(payload.repo_url):
-            raise HTTPException(status_code=400, detail="Invalid repository URL")
         new_repo = payload.repo_url.strip()
+        if new_repo and not is_valid_repo_url(new_repo):
+            raise HTTPException(status_code=400, detail="Invalid repository URL")
         if new_repo != project.repo_url:
             changes["repo_url"] = {
                 "from": redact_url(project.repo_url),
                 "to": redact_url(new_repo),
             }
+            repo_changed = True
         project.repo_url = new_repo
     if payload.branch is not None:
         if not is_valid_branch(payload.branch):
@@ -84,10 +86,19 @@ async def update_project(
         if payload.branch != project.branch:
             changes["branch"] = {"from": project.branch, "to": payload.branch}
         project.branch = payload.branch
-    if payload.name is not None:
-        if payload.name != project.name:
-            changes["name"] = {"from": project.name, "to": payload.name}
-        project.name = payload.name
+    elif repo_changed and project.repo_url:
+        project.branch = "main"
+
+    name = (payload.name or "").strip()
+    if name:
+        if name != project.name:
+            changes["name"] = {"from": project.name, "to": name}
+        project.name = name
+    elif repo_changed and project.repo_url:
+        derived = repo_dir_name(project.repo_url)
+        if derived != project.name:
+            changes["name"] = {"from": project.name, "to": derived}
+        project.name = derived
     if payload.db_url is not None:
         new_db = payload.db_url or None
         if new_db != project.db_url:
@@ -260,12 +271,23 @@ async def write_project_env(
 @router.post("/{project_id}/branches")
 async def list_branches(
     project_id: int,
+    payload: BranchesIn | None = None,
     _: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, list[str]]:
     project = await _get_project(session, project_id)
+    repo_url = (
+        payload.repo_url
+        if payload is not None and payload.repo_url is not None
+        else project.repo_url
+    )
+    repo_url = (repo_url or "").strip()
+    if not repo_url:
+        raise HTTPException(status_code=400, detail="Set repository URL first")
+    if not is_valid_repo_url(repo_url):
+        raise HTTPException(status_code=400, detail="Invalid repository URL")
     try:
-        branches = await git.list_remote_branches(project.repo_url)
+        branches = await git.list_remote_branches(repo_url)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"branches": branches}

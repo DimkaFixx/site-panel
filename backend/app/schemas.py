@@ -41,6 +41,10 @@ class ProjectEnvIn(BaseModel):
     content: str = Field(default="", max_length=512_000)
 
 
+class BranchesIn(BaseModel):
+    repo_url: str | None = None
+
+
 class ProjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

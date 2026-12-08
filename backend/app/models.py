@@ -30,7 +30,7 @@ class Project(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str
     slug: str = Field(index=True, unique=True)
-    repo_url: str
+    repo_url: str = Field(default="")
     branch: str = Field(default="main")
     db_url: str | None = Field(default=None)
     status: str = Field(default="idle")  # idle | deploying | active | error
