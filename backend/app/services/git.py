@@ -62,7 +62,7 @@ async def update(branch: str, target: Path, emit: Emit) -> None:
         ["git", "fetch", "--prune", "origin"], cwd=str(target), emit=emit
     )
     await run_stream(
-        ["git", "checkout", "-B", branch, f"origin/{branch}"],
+        ["git", "checkout", branch, f"origin/{branch}"],
         cwd=str(target),
         emit=emit,
     )
