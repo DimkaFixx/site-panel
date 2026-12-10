@@ -59,10 +59,21 @@ async def clone(repo_url: str, branch: str, target: Path, emit: Emit) -> None:
 
 async def update(branch: str, target: Path, emit: Emit) -> None:
     await run_stream(
-        ["git", "fetch", "--prune", "origin"], cwd=str(target), emit=emit
+        [
+            "git",
+            "fetch",
+            "--prune",
+            "origin",
+            "+refs/heads/*:refs/remotes/origin/*",
+        ],
+        cwd=str(target),
+        emit=emit,
     )
     await run_stream(
-        ["git", "checkout", branch],
+        # Clones created with --single-branch only fetch their original branch.
+        # Fetching all heads above makes a changed project branch available here.
+        # -B also repairs stale local branch refs and sets the upstream explicitly.
+        ["git", "checkout", "-B", branch, f"origin/{branch}"],
         cwd=str(target),
         emit=emit,
     )
